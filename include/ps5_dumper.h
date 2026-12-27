@@ -1,0 +1,42 @@
+/* Copyright (C) 2025 EchoStretch
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 3, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the file COPYING. If not, see
+<http://www.gnu.org/licenses/>.  */
+
+#ifndef PS5_DUMPER_H
+#define PS5_DUMPER_H
+
+int dump_ps5_ppsa_app(
+    const char *sandbox,
+    const char *app_folder,
+    const char *usb_path,
+    int do_decrypt,
+    int do_elf2fself,
+    int do_backport
+);
+
+int dump_ps5_ppsa_content(
+    const char *sandbox,
+    const char *app_folder,
+    const char *usb_path,
+    int do_decrypt,
+    int do_elf2fself,
+    int do_backport,
+    int is_dlc,
+    const char *pkg_path,
+    const char *output_folder,
+    int binary_only
+);
+
+#endif

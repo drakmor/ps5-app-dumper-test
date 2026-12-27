@@ -1,0 +1,86 @@
+/* Copyright (C) 2025 EchoStretch
+
+This program is free software; you can redistribute it and/or modify it
+under the terms of the GNU General Public License as published by the
+Free Software Foundation; either version 3, or (at your option) any
+later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program; see the file COPYING. If not, see
+<http://www.gnu.org/licenses/>.  */
+
+#ifndef DUMP_JOB_H
+#define DUMP_JOB_H
+
+#include <stdint.h>
+#include <time.h>
+
+#include "utils.h"
+
+typedef enum {
+    JOB_IDLE = 0,
+    JOB_PREPARING,
+    JOB_RUNNING,
+    JOB_DONE,
+    JOB_FAILED,
+    JOB_ABORTED
+} job_state_t;
+
+typedef struct {
+    job_state_t state;
+    char        app_dir[128];
+    char        title[128];
+    char        title_id[16];
+    char        dest[384];        /* folder the dump is written to     */
+    char        stage[64];        /* coarse phase, e.g. "Copying"      */
+    char        current_file[256];
+    char        message[256];     /* result or error description       */
+    uint64_t    total_bytes;
+    uint64_t    copied_bytes;
+    time_t      started;
+    time_t      finished;
+    int         is_batch;
+    unsigned    batch_total;
+    unsigned    batch_index;     /* one-based current item */
+    unsigned    batch_completed;
+    unsigned    batch_failed;
+} job_status_t;
+
+#define JOB_BATCH_MAX 384
+
+typedef struct {
+    char title_id[16];
+    char dir_name[64];           /* empty for the base application */
+} batch_dump_item_t;
+
+/* Starts a dump in the background. Returns 0 on success, -1 when a job is
+   already running or the arguments do not resolve, with the reason placed
+   in err (when given). */
+int  job_start(const char *app_dir, const char *mount,
+               const dumper_config_t *cfg, char *err, size_t err_size);
+
+/* Mounts and dumps each database item in order, unmounting it before moving
+   to the next one. Individual item failures are counted and do not stop the
+   remainder of the batch unless cleanup leaves the mount namespace busy. */
+int  job_start_batch(const batch_dump_item_t *items, unsigned count,
+                     const char *mount, const dumper_config_t *cfg,
+                     char *err, size_t err_size);
+
+/* Asks the running job to stop at the next file boundary. */
+void job_abort(void);
+
+/* Snapshot of the current job, safe to call from any thread. */
+void job_get_status(job_status_t *out);
+
+int  job_is_active(void);
+int  job_close_if_idle(void);
+void job_wait_for_exit(void);
+
+const char *job_state_name(job_state_t state);
+
+#endif /* DUMP_JOB_H */
