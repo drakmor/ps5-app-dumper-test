@@ -330,6 +330,8 @@ static int app_from_dirname(const char *name, app_entry_t *out)
 }
 
 /* PS4 titles keep their update data in a separate -patch0 mount. */
+static int is_mounted_path(const char *path);
+
 static void app_find_patch(app_entry_t *app)
 {
     if (!app->is_ps4) return;
@@ -338,7 +340,7 @@ static void app_find_patch(app_entry_t *app)
     snprintf(patch, sizeof(patch), "%s-patch0", app->title_id);
     snprintf(path, sizeof(path), "%s/%s", SANDBOX_PATH, patch);
 
-    if (dir_exists(path))
+    if (is_mounted_path(path))
         strncpy(app->patch_dir, patch, sizeof(app->patch_dir) - 1);
 }
 

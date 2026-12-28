@@ -14,11 +14,11 @@ You should have received a copy of the GNU General Public License
 along with this program; see the file COPYING. If not, see
 <http://www.gnu.org/licenses/>.  */
 
-#include "pfs.h"
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 #include <sys/stat.h>
+#include <sys/mount.h>
 #include <time.h>
 #include <pthread.h>
 
@@ -73,30 +73,32 @@ static void copy_meta_file(const char *tmpl, const char *title_id,
 }
 
 /* ----------------------------------------------------------------- */
-/*  Extract PFS image with progress                                  */
+/*  Copy the live mounted filesystem with progress                   */
 /* ----------------------------------------------------------------- */
-static int extract_files(const char *pfs_path, const char *mounted_path,
-                         const char *dst_dir, const char *type, const char *logpath)
+static int extract_files(const char *mounted_path, const char *dst_dir,
+                         const char *type, const char *logpath)
 {
-    int has_pfs = file_exists(pfs_path);
-    if (!has_pfs) {
-        size_t total = 0;
-        if (size_walker(mounted_path, &total, 1) != 0) {
-            write_log(logpath, "ERROR: could not read mounted %s files: %s", type, mounted_path);
-            return -1;
-        }
-        copy_progress_add_total(total);
+    struct statfs fs;
+    if (statfs(mounted_path, &fs) != 0 || strcmp(fs.f_mntonname, mounted_path) != 0) {
+        write_log(logpath, "ERROR: %s files are not mounted at %s", type, mounted_path);
+        return -1;
     }
+    size_t total = 0;
+    if (size_walker(mounted_path, &total, 1) != 0) {
+        write_log(logpath, "ERROR: could not read mounted %s files: %s", type, mounted_path);
+        return -1;
+    }
+    copy_progress_add_total(total);
 
+    write_log(logpath, "Copying mounted %s files from %s", type, mounted_path);
     printf_notification("Extracting %s filesystem...", type);
     if (copy_progress_start() != 0)
         write_log(logpath, "ERROR: could not start the progress thread");
-    int rc = has_pfs ? unpfs(pfs_path, dst_dir, NULL)
-                     : copy_dir_recursive_tracked(mounted_path, dst_dir);
+    int rc = copy_dir_recursive_tracked(mounted_path, dst_dir);
     copy_progress_stop();
 
     if (rc != 0 || archive_backup_failed()) {
-        write_log(logpath, "ERROR: failed to extract %s: %s", type, has_pfs ? pfs_path : mounted_path);
+        write_log(logpath, "ERROR: failed to copy mounted %s: %s", type, mounted_path);
         return -1;
     }
     write_log(logpath, "Extracted %s files to %s", type, dst_dir);
@@ -240,12 +242,10 @@ int dump_ps4_cusa_app(
         copy_meta_file("/system_data/priv/appmeta/%s/nptitle.dat", title_id, dst_app, logpath);
         copy_meta_file("/system_data/priv/appmeta/%s/npbind.dat",  title_id, dst_app, logpath);
 
-        char pfs_path[1024], mounted_path[1024];
+        char mounted_path[1024];
         if (snprintf(mounted_path, sizeof(mounted_path), "%s/%s-app0", sandbox_root, title_id) >=
                 (int)sizeof(mounted_path) ||
-            snprintf(pfs_path, sizeof(pfs_path), "%s-nest/pfs_image.dat", mounted_path) >=
-                (int)sizeof(pfs_path) ||
-            extract_files(pfs_path, mounted_path, dst_app, "app", logpath) != 0)
+            extract_files(mounted_path, dst_app, "app", logpath) != 0)
             return -1;
 
         if (decrypt_if_needed(sandbox_root, title_id, "app0", dst_app,
@@ -283,12 +283,10 @@ int dump_ps4_cusa_app(
         copy_meta_file("/system_data/priv/appmeta/%s/nptitle.dat", title_id, dst_pat, logpath);
         copy_meta_file("/system_data/priv/appmeta/%s/npbind.dat",  title_id, dst_pat, logpath);
 
-        char pfs_path[1024], mounted_path[1024];
+        char mounted_path[1024];
         if (snprintf(mounted_path, sizeof(mounted_path), "%s/%s-patch0", sandbox_root, title_id) >=
                 (int)sizeof(mounted_path) ||
-            snprintf(pfs_path, sizeof(pfs_path), "%s-nest/pfs_image.dat", mounted_path) >=
-                (int)sizeof(pfs_path) ||
-            extract_files(pfs_path, mounted_path, dst_pat, "patch", logpath) != 0)
+            extract_files(mounted_path, dst_pat, "patch", logpath) != 0)
             return -1;
 
         if (decrypt_if_needed(sandbox_root, title_id, "patch0", dst_pat,
